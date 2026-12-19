@@ -36,13 +36,13 @@ create policy "read published materials" on public.study_materials for select us
  is_published and (is_public or public.current_role() in ('admin','teacher')
  or (auth.uid() is not null and exists(select 1 from public.enrollments e where e.batch_id=study_materials.batch_id and e.student_id=auth.uid() and e.status='active'))
  or (public.current_role()='parent' and exists(select 1 from public.parent_student_links l join public.enrollments e on e.student_id=l.student_id where l.parent_id=auth.uid() and l.approved and e.batch_id=study_materials.batch_id and e.status='active'))
-);
+  ));
 drop policy if exists "authorized download study files" on storage.objects;
 create policy "authorized download study files" on storage.objects for select to anon,authenticated using(
  bucket_id='study-materials' and (
   exists(select 1 from public.study_materials m where m.file_path=name and m.is_published and m.is_public)
   or (auth.uid() is not null and exists(select 1 from public.study_materials m where m.file_path=name and m.is_published and (public.current_role() in ('admin','teacher') or exists(select 1 from public.enrollments e where e.batch_id=m.batch_id and e.student_id=auth.uid() and e.status='active') or (public.current_role()='parent' and exists(select 1 from public.parent_student_links l join public.enrollments e on e.student_id=l.student_id where l.parent_id=auth.uid() and l.approved and e.batch_id=m.batch_id and e.status='active')))))
- );
+  ));
 -- Public signup may request only student or parent. Teacher/admin roles remain admin-assigned.
 create or replace function public.handle_new_user() returns trigger language plpgsql security definer set search_path=public as $$
 begin
