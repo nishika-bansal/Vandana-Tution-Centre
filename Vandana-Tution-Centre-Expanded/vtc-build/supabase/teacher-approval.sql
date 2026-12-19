@@ -30,3 +30,38 @@ using (public.current_role() = 'admin')
 with check (public.current_role() = 'admin');
 
 grant select, insert, update on public.teacher_access_requests to authenticated;
+
+-- Keep public sign-up roles restricted to student/parent.
+-- A teacher sign-up creates a pending request; it does not grant teacher permissions.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.profiles(id, full_name, role)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data->>'full_name', ''),
+    case
+      when new.raw_user_meta_data->>'requested_role' = 'parent'
+        then 'parent'::public.app_role
+      else 'student'::public.app_role
+    end
+  );
+
+  if new.raw_user_meta_data->>'requested_role' = 'teacher' then
+    insert into public.teacher_access_requests(user_id, email, full_name, status)
+    values (
+      new.id,
+      coalesce(new.email, ''),
+      coalesce(new.raw_user_meta_data->>'full_name', ''),
+      'pending'
+    )
+    on conflict (user_id) do nothing;
+  end if;
+
+  return new;
+end;
+$$;
